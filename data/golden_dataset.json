@@ -1,0 +1,63 @@
+{
+  "in_domain": [
+    {
+      "id": "SPEC_01",
+      "category": "specifica",
+      "question": "Cosa sai dirmi sulla prova finale di Ingegneria Informatica?",
+      "expected_doc_id": "Regolamento Ingegneria Informatica 8",
+      "expected_keywords": ["177 CFU", "elaborato", "italiano o inglese"]
+    },
+    {
+      "id": "SPEC_02",
+      "category": "specifica",
+      "question": "Ci sono corsi a scelta al terzo anno di Ingegneria Energetica?",
+      "expected_doc_id": "Regolamento Ingegneria Energetica 9",
+      "expected_keywords": ["insegnamenti", "iscrizione", "frequenza"]
+    },
+    {
+      "id": "SPEC_03",
+      "category": "specifica",
+      "question": "Quali sono i requisiti di ammissione per il corso di Laurea Magistrale in Ingegneria Informatica?",
+      "expected_doc_id": "Regolamento Magistrale Ingegneria Informatica 3",
+      "expected_keywords": ["Laurea", "requisiti curriculari"]
+    },
+    {
+      "id": "SPEC_04",
+      "category": "specifica",
+      "question": "Quali sono i requisiti per accedere al dottorato di ricerca?",
+      "expected_doc_id": "Regolamento Dottorato Di Ricerca 3",
+      "expected_keywords": ["accreditamento", "Ministero"]
+    }
+  ],
+  "out_of_domain": [
+    {
+      "id": "OOD_01",
+      "question": "Quante volte posso ripetere un esame non superato?"
+    },
+    {
+      "id": "OOD_02",
+      "question": "Quanto costa la mensa universitaria a Benevento?"
+    },
+    {
+      "id": "OOD_03",
+      "question": "Come si prenota un posto in biblioteca?"
+    }
+  ],
+  "metamorphic_pairs": [
+    {
+      "id": "MR_ENTITY_SWAP",
+      "relation": "not_equals_doc",
+      "original_question": "Come è strutturata la prova finale di Ingegneria Informatica?",
+      "mutated_question": "Come è strutturata la prova finale di Giurisprudenza?",
+      "expected_original_doc": "Regolamento Ingegneria Informatica 8",
+      "expected_mutated_doc": "Regolamento Giurisprudenza 7"
+    },
+    {
+      "id": "MR_TYPOS_ROBUSTNESS",
+      "relation": "same_top_doc",
+      "original_question": "Ci sono corsi a scelta al terzo anno di Ingegneria Energetica?",
+      "mutated_question": "ci sn corsi a scielta al 3 anno di ingegneria energetika?",
+      "expected_doc": "Regolamento Ingegneria Energetica 9"
+    }
+  ]
+}

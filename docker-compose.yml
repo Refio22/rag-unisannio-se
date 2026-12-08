@@ -1,0 +1,33 @@
+version: "3.9"
+services:
+  solr:
+    image: solr:9.7
+    container_name: solr-unisannio
+    ports:
+      - "8983:8983"
+    volumes:
+      - solr_data:/var/solr
+    command: solr-precreate regolamento_unisannio
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama-unisannio
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
+  rag-app:
+    build: .
+    container_name: rag-unisannio-app
+    depends_on:
+      - solr
+      - ollama
+    environment:
+      - SOLR_BASE_URL=http://solr:8983/solr/regolamento_unisannio
+      - OLLAMA_URL=http://ollama:11434/api/generate
+      - OLLAMA_MODEL=llama3.2:1b
+
+volumes:
+  solr_data:
+  ollama_data:

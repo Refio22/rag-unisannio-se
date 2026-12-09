@@ -1,10 +1,11 @@
+from io import BytesIO
 import re
 from dataclasses import dataclass
 from typing import List
-import pymupdf as fitz
+from pypdf import PdfReader
 
 
-@dataclass
+@dataclass(frozen=True)
 class ArticleChunk:
     doc_id: str
     title: str
@@ -15,82 +16,80 @@ class ArticleChunk:
 
 
 class DocumentProcessor:
-    """
-    Estrae il testo dai regolamenti PDF, li segmenta in articoli
-    e prepara i campi strutturati per l'indicizzazione su Solr.
-    """
+    """Estrae e segmenta in articoli strutturati i regolamenti PDF Unisannio."""
 
-    ARTICLE_SPLIT_PATTERN = re.compile(r"(?=\b(?:ARTICOLO|Articolo|Art\.)\s+\d+)")
-    TITLE_INLINE_PATTERN = re.compile(
-        r"^(?:ARTICOLO|Articolo|Art\.)\s*(\d+)\s*[-–:.]?\s*(.+?)(?:\n|$)"
+    ARTICLE_PATTERN = re.compile(
+        r"(ARTICOLO\s+\d+\s*-\s*[^\n]+)\n(.*?)(?=\nARTICOLO\s+\d+\s*-|\Z)",
+        re.DOTALL,
     )
 
     @staticmethod
-    def normalize_base_id(pdf_filename: str) -> str:
-        base_id = pdf_filename.rsplit(".", 1)[0]
-        base_id = re.sub(r"[_\-.]", " ", base_id)
-        base_id = re.sub(r"\b24\s*25\b", "", base_id)
-        base_id = re.sub(r"\s+", " ", base_id).strip()
-        return base_id
+    def normalize_base_id(file_name: str) -> str:
+        """Normalizza il nome del file PDF in un identificativo leggibile del corso."""
+        base = file_name.replace(".pdf", "")
+        base = re.sub(r"[_-]?\d{2}[-_]\d{2}$", "", base)
+        base = re.sub(r"[_-]+", " ", base).strip()
+        return base
 
     @staticmethod
     def clean_content(raw_text: str) -> str:
-        text = raw_text.replace("\n", " ")
-        text = re.sub(r"\s+", " ", text).strip()
+        """Rimuove newline ridondanti e spazi multipli preservando la leggibilità."""
+        text = re.sub(r"\s+", " ", raw_text).strip()
         return text
 
-    def extract_text_from_pdf_bytes(self, pdf_bytes: bytes) -> str:
+    @staticmethod
+    def extract_text_from_pdf_bytes(pdf_bytes: bytes) -> str:
+        """Estrae il testo concatenato da tutte le pagine di un PDF in memoria."""
         if not pdf_bytes:
-            raise ValueError("Il contenuto del PDF è vuoto.")
-        with fitz.open(stream=pdf_bytes, filetype="pdf") as pdf:
-            pages_text = [page.get_text("text") for page in pdf]
+            raise ValueError("Il buffer PDF fornito è vuoto.")
+        reader = PdfReader(BytesIO(pdf_bytes))
+        pages_text = [page.extract_text() or "" for page in reader.pages]
         return "\n".join(pages_text)
 
     def parse_articles(
-        self, raw_text: str, pdf_filename: str, file_sha: str
+        self, full_text: str, file_name: str, file_sha: str
     ) -> List[ArticleChunk]:
-        if not raw_text or not raw_text.strip():
+        """Segmenta il testo completo in chunk granulari per singolo ARTICOLO."""
+        if not full_text or not full_text.strip():
             return []
 
-        base_id = self.normalize_base_id(pdf_filename)
-        embedding_id = re.sub(r"^\s*Regolamento\s+", "", base_id, flags=re.IGNORECASE).strip()
-
-        raw_sections = self.ARTICLE_SPLIT_PATTERN.split(raw_text)
+        base_id = self.normalize_base_id(file_name)
+        course_label = re.sub(r"^Regolamento\s*", "", base_id, flags=re.IGNORECASE).strip()
         chunks: List[ArticleChunk] = []
 
-        for idx, section in enumerate(raw_sections, start=1):
-            section = section.strip()
-            if not re.match(r"^(?:ARTICOLO|Articolo|Art\.)\s+\d+", section):
+        for match in self.ARTICLE_PATTERN.finditer(full_text):
+            raw_title = match.group(1).strip()
+            raw_body = match.group(2).strip()
+
+            art_num_match = re.search(r"ARTICOLO\s+(\d+)", raw_title)
+            if not art_num_match:
                 continue
+            art_num = art_num_match.group(1)
 
-            match = self.TITLE_INLINE_PATTERN.match(section)
-            if match:
-                art_num = match.group(1)
-                art_subtitle = match.group(2).strip()
-                title = f"ARTICOLO {art_num} - {art_subtitle}" if art_subtitle else f"ARTICOLO {art_num}"
-                body = section[len(match.group(0)):].strip()
-            else:
-                art_num = str(idx)
-                art_subtitle = ""
-                title = f"ARTICOLO {art_num}"
-                body = section
-
-            cleaned_body = self.clean_content(body)
+            cleaned_title = self.clean_content(raw_title)
+            cleaned_body = self.clean_content(raw_body)
             if not cleaned_body:
                 continue
 
-            doc_id = f"{base_id} {art_num}".strip()
-            embedding_title = art_subtitle if art_subtitle else title
-            embedding_text = f"{embedding_id}. {embedding_title}"
+            # Rimuove "ARTICOLO X -" per ottenere il titolo semantico puro
+            semantic_title = re.sub(
+                r"^ARTICOLO\s+\d+\s*-\s*", "", cleaned_title
+            ).strip()
+            embedding_text = (
+                f"{course_label}. {semantic_title}"
+                if course_label
+                else semantic_title
+            )
 
+            doc_id = f"{base_id} {art_num}"
             chunks.append(
                 ArticleChunk(
                     doc_id=doc_id,
-                    title=title,
+                    title=cleaned_title,
                     content=cleaned_body,
                     embedding_text=embedding_text,
                     file_sha=file_sha,
-                    source_file=pdf_filename,
+                    source_file=file_name,
                 )
             )
 

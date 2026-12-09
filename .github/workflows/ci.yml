@@ -9,6 +9,8 @@ on:
 jobs:
   static-analysis-and-test:
     runs-on: ubuntu-latest
+    env:
+      DEEPEVAL_TELEMETRY_OPT_OUT: "YES"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,4 +32,4 @@ jobs:
 
       - name: Run Automated Unit & Category Partition Tests
         run: |
-          pytest tests/test_unit_and_partition.py -v --cov=src --cov-report=term-missing
+          pytest tests/test_unit_and_partition.py -p no:deepeval -v --cov=src --cov-report=term-missing

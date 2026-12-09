@@ -4,9 +4,10 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class RAGConfig:
-    # GitHub Source
-    github_repo: str = os.getenv("GITHUB_REPO", "Refio22/Rag-Unisannio")
+    # GitHub & Local Source
+    github_repo: str = os.getenv("GITHUB_REPO", "Refio22/rag-unisannio-se")
     github_dir: str = os.getenv("GITHUB_DIR", "Documenti")
+    local_docs_dir: str = os.getenv("LOCAL_DOCS_DIR", "Documenti")
 
     # Apache Solr
     solr_base_url: str = os.getenv(
